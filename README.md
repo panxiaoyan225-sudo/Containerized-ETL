@@ -1,12 +1,66 @@
-## Data Integration Pipeline: Python · Docker · Apache Airflow · MySQL · Data Quality
+# Containerized ETL
 
-An automated, containerized data pipeline that transforms fragmented institutional data into structured, validated, and reusable datasets.
+*Fragmented institutional data in. Validated, reusable datasets out.*
 
-Designed around a Canadian higher-education use case, demonstrating how API ingestion, data-quality enforcement, historical snapshots, and relational persistence can work together to support reliable institutional reporting and longitudinal analysis.
+**Raw data is kept. Bad records are stopped. Running it twice creates no duplicates.**
 
-## Architecture Overview
+An automated, containerized pipeline built around a Canadian higher-education use case. API ingestion, data-quality enforcement, historical snapshots, and relational persistence work together to support reliable institutional reporting and longitudinal analysis.
 
-The pipeline separates data ingestion, validation, persistence, and orchestration so that each stage has a defined responsibility.
+```mermaid
+flowchart LR
+    API["Hipo Labs API"] --> E["Extract<br/>retry + backoff"]
+    E --> B["Bronze<br/>raw JSON snapshots"]
+    B --> V["Validate<br/>schema + logic"]
+    V -->|valid| S["Silver<br/>MySQL, upsert"]
+    V -->|failed| L["Logged, not loaded"]
+    S --> R["Reporting and analysis"]
+    A["Airflow DAG<br/>daily"] -.-> E
+```
+
+<!-- Add proof: row counts after run 1 and after run 2 (they should match). -->
+
+## How it works
+
+- **Ingest.** Pulls nested JSON from the Hipo Labs API. Retry logic with exponential backoff handles network instability, and extraction is kept separate from transformation.
+- **Validate.** Schema, structure, and logical checks (including required institutional attributes) run before anything reaches the final tables. Records that fail are rejected and logged.
+- **Bronze and silver.** Bronze keeps the raw JSON snapshots, so data can be reprocessed without calling the API again. Silver holds validated relational data in MySQL, and SQLAlchemy upserts avoid duplicate records when ingestion repeats.
+- **Orchestrate.** An Airflow DAG, `university_etl`, runs extract, transform, and load daily or on demand with LocalExecutor. Docker Compose runs the services: PostgreSQL holds the Airflow metadata and MySQL holds the institutional data.
+
+## What each part solves
+
+| Problem | What handles it |
+|---|---|
+| Fragmented sources | External institutional data consolidated into relational datasets |
+| Manual data handling | Automated, recurring ingestion and transformation |
+| Data-quality risk | Validation before persistence |
+| Limited historical traceability | Raw snapshots kept in Bronze |
+| Operational reliability | Orchestration, logging, and containerized services |
+
+The result is a structured foundation for institutional reporting, performance monitoring, and longitudinal analysis.
+
+## Run it
+
+The project runs as a containerized local environment with Docker Compose. The Airflow web interface is at `http://localhost:8080`. The `university_etl` DAG runs daily and can also be triggered manually. See the Docker Compose configuration and the source files for service setup.
+
+<details>
+<summary><b>Pipeline components and technology stack</b></summary>
+
+| Component | Responsibility |
+|---|---|
+| Python | API extraction and data transformation |
+| Pandas | Structured data processing |
+| SQLAlchemy | Database interaction and upsert operations |
+| MySQL | Persistent institutional data |
+| Apache Airflow | Scheduling and workflow orchestration |
+| PostgreSQL | Airflow metadata storage |
+| Docker and Docker Compose | Reproducible service environment |
+
+**Stack:** Python 3.11, SQL, Pandas, MySQL, PostgreSQL, Apache Airflow, Docker, Docker Compose, SQLAlchemy, Medallion architecture (Bronze and Silver).
+
+</details>
+
+<details>
+<summary><b>Full architecture diagram</b></summary>
 
 ```mermaid
 flowchart TB
@@ -35,98 +89,8 @@ flowchart TB
     E --> K["Analytics & Reporting<br/>Institutional Performance Data"]
 ```
 
-## Engineering Approach
+</details>
 
-### 1. Automated Ingestion
+> Validation makes data trustworthy. Automation makes it repeatable. Architecture makes it reusable.
 
-- Connects to the Hipo Labs API to retrieve nested JSON data.
-- Handles network instability through retry logic and exponential backoff.
-- Separates extraction from downstream transformation to make the workflow easier to maintain.
-
-### 2. Data Quality & Validation
-
-Data quality is enforced before records reach the final relational tables.
-
-- Schema and structural validation.
-- Logical consistency checks, including required institutional attributes.
-- Rejection of records that do not satisfy validation rules.
-- Centralized logging of transformation errors and processing results.
-
-### 3. Medallion Data Architecture
-
-**Bronze — Raw Data Preservation**
-
-- Stores raw JSON snapshots.
-- Preserves source-level information for traceability and historical reference.
-- Supports subsequent reprocessing without requiring another API extraction.
-
-**Silver — Validated Relational Data**
-
-- Transforms nested API responses into structured relational tables.
-- Uses MySQL for persistent storage.
-- Implements SQLAlchemy-based upsert logic to avoid duplicate records during repeated ingestion.
-
-### 4. Orchestration & Containerization
-
-Apache Airflow coordinates the workflow through a scheduled DAG.
-
-- `university_etl` defines the extraction, transformation, and loading sequence.
-- LocalExecutor manages task execution.
-- Docker Compose coordinates the application and supporting services.
-- PostgreSQL stores Airflow metadata, while MySQL holds the institutional data.
-
-## Pipeline Components
-
-| Component | Responsibility |
-|---|---|
-| Python | API extraction and data transformation |
-| Pandas | Structured data processing |
-| SQLAlchemy | Database interaction and upsert operations |
-| MySQL | Persistent institutional data |
-| Apache Airflow | Scheduling and workflow orchestration |
-| PostgreSQL | Airflow metadata storage |
-| Docker & Docker Compose | Reproducible service environment |
-
-## Why This Architecture Matters
-
-Institutional analytics depends on more than the availability of dashboards or analytical models. It depends on the reliability and consistency of the data feeding them.
-
-This architecture addresses several common challenges:
-
-- **Fragmented sources:** consolidates external institutional data into structured relational datasets.
-- **Manual data handling:** automates recurring ingestion and transformation tasks.
-- **Data quality risks:** applies validation before persistence.
-- **Limited historical traceability:** retains raw snapshots in the Bronze layer.
-- **Operational reliability:** uses orchestration, logging, and containerized services to make execution repeatable.
-
-The resulting dataset provides a structured foundation for institutional reporting, performance monitoring, and longitudinal analysis.
-
-## Technology Stack
-
-- **Languages:** Python 3.11, SQL
-- **Data Processing:** Pandas
-- **Database:** MySQL, PostgreSQL
-- **Orchestration:** Apache Airflow
-- **Containerization:** Docker, Docker Compose
-- **Database Integration:** SQLAlchemy
-- **Data Architecture:** Medallion (Bronze & Silver)
-
-## Deployment
-
-The project runs as a containerized local environment using Docker Compose.
-
-The Airflow web interface is available at:
-
-`http://localhost:8080`
-
-The `university_etl` DAG is configured for daily execution and can also be triggered manually.
-
-Refer to the Docker Compose configuration and project source files for service setup and execution details.
-
----
-
-## Engineering principle
-
-**Reliable intelligence begins with reliable data.**
-
-**Automation makes the process repeatable. Validation makes the data trustworthy. Architecture makes it reusable for decision-making.**
+> Reliable intelligence begins with reliable data.**
