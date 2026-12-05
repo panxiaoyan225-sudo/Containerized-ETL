@@ -91,6 +91,6 @@ flowchart TB
 
 </details>
 
-> Validation makes data trustworthy. Automation makes it repeatable. Architecture makes it reusable.
+> Validation makes data trustworthy. Automation makes it repeatable. Architecture makes it reusable.  
 
-> Reliable intelligence begins with reliable data.**
+ > Reliable intelligence begins with reliable data.
